@@ -544,7 +544,7 @@ export const DualDashboard: React.FC<DualDashboardProps> = ({ onOpenInvoiceModal
                 </select>
               </div>
 
-              {b.depositReceiptUrl ? (
+              {b.depositReceiptUrl && !b.depositReceiptUrl.startsWith('/api/receipts/') ? (
                 <div className="p-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <img
@@ -1414,15 +1414,15 @@ export const DualDashboard: React.FC<DualDashboardProps> = ({ onOpenInvoiceModal
                   value={verifiedAmount} onChange={e => setVerifiedAmount(Number(e.target.value))}
                   className="block w-full mt-1 p-2 border border-slate-300 rounded-lg" />
               </label>
-              <p>Check the shop bank account and customer details before approving. An uploaded slip alone is not confirmation.</p>
+              <p>Check the shop bank account and customer details before confirming the payment.</p>
             </div>
 
             <div className="border border-slate-200 rounded-xl p-2 bg-slate-100 text-center max-h-64 overflow-y-auto">
-              {verifyingBooking.depositReceiptUrl ? (
+              {verifyingBooking.depositReceiptUrl && !verifyingBooking.depositReceiptUrl.startsWith('/api/receipts/') ? (
                 verifyingBooking.depositReceiptUrl.startsWith('data:application/pdf') ? (
                   <a href={verifyingBooking.depositReceiptUrl} target="_blank" rel="noopener noreferrer" className="text-amber-800 underline">Open uploaded PDF proof</a>
                 ) : <img src={verifyingBooking.depositReceiptUrl} alt="Customer Transfer Proof" className="max-h-60 mx-auto rounded-lg" />
-              ) : <p className="py-4 text-xs">No proof attached. Contact the customer and confirm the payment in the shop bank account.</p>}
+              ) : <p className="py-4 text-xs">Contact the customer and confirm the payment in the shop bank account. Payment-proof uploads are disabled.</p>}
             </div>
             {paymentError && <p role="alert" className="text-sm text-rose-700">{paymentError}</p>}
 
@@ -1437,7 +1437,7 @@ export const DualDashboard: React.FC<DualDashboardProps> = ({ onOpenInvoiceModal
                 onClick={() => submitVerification(false)}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-100 text-rose-700 hover:bg-rose-200 cursor-pointer"
               >
-                Reject Proof
+                Payment Not Confirmed
               </button>
               <button
                 onClick={() => submitVerification(true)}

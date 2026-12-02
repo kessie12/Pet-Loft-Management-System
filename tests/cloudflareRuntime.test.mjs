@@ -13,7 +13,7 @@ await build({stdin:{contents:'import {handleApi} from "./server/api.ts";export d
 test('Cloudflare runtime initializes D1, verifies hashed logins and enforces server permissions',async()=>{
  const google=sheetApiFixture();
  const privateKey=generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({format:'pem',type:'pkcs8'});
- const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:fs.readFileSync(script,'utf8'),compatibilityDate:'2026-10-01',d1Databases:{DB:'test-db'},r2Buckets:{RECEIPTS_BUCKET:'test-receipts'},outboundService:request=>google.fetch(request),bindings:{AUTH_PEPPER:'test-pepper-that-is-longer-than-thirty-two-characters',INITIAL_BOSS_USERNAME:'boss',GOOGLE_SERVICE_ACCOUNT_EMAIL:'test@example.invalid',GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY:privateKey,GOOGLE_SHEET_ID:'test-sheet',INITIAL_BOSS_PASSWORD:'test-boss-password-only'}}));
+ const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:fs.readFileSync(script,'utf8'),compatibilityDate:'2026-10-01',d1Databases:{DB:'test-db'},outboundService:request=>google.fetch(request),bindings:{AUTH_PEPPER:'test-pepper-that-is-longer-than-thirty-two-characters',INITIAL_BOSS_USERNAME:'boss',GOOGLE_SERVICE_ACCOUNT_EMAIL:'test@example.invalid',GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY:privateKey,GOOGLE_SHEET_ID:'test-sheet',INITIAL_BOSS_PASSWORD:'test-boss-password-only'}}));
  try{
   const db=await mf.getD1Database('DB');const sql=fs.readFileSync(new URL('../migrations/0001_hybrid_storage.sql',import.meta.url),'utf8');for(const statement of sql.replace(/^--.*$/gm,'').split(';').map(s=>s.trim()).filter(Boolean))await db.prepare(statement).run();
   const origin='https://shop.example';
@@ -43,10 +43,16 @@ test('Cloudflare runtime initializes D1, verifies hashed logins and enforces ser
   const redeem=await request('commands',{action:'applyStoreCreditToBooking',id:bookingData.result.id,amount:25,requestId:randomUUID()},cookie);const redeemed=await redeem.json();assert.equal(redeem.status,200,JSON.stringify(redeemed));assert.equal(redeemed.customers[0].storeCredit,75);assert.equal(redeemed.bookings[0].finalPaid,25);
   const lookupWrong=await request('lookup',{reference:bookingData.result.bookingReference,contact:'0199999999'});assert.deepEqual((await lookupWrong.json()).bookings,[]);
   const lookupCorrect=await request('lookup',{reference:bookingData.result.bookingReference,contact:customer.contact});assert.equal((await lookupCorrect.json()).bookings.length,1);
-  const badFile=await request('receipts',{dataUrl:'data:application/pdf;base64,'+Buffer.from('not a PDF').toString('base64')},cookie);assert.equal(badFile.status,400);
-  const oversized=await request('receipts',{dataUrl:'data:application/pdf;base64,'+Buffer.alloc(1000001).toString('base64')},cookie);assert.equal(oversized.status,400);
-  const upload=await request('receipts',{dataUrl:'data:application/pdf;base64,'+Buffer.from('%PDF-1.4\nsynthetic test').toString('base64')},cookie);const attachment=await upload.json();assert.equal(upload.status,200,JSON.stringify(attachment));
-  assert.equal((await mf.dispatchFetch(origin+attachment.url)).status,401);assert.equal((await mf.dispatchFetch(origin+attachment.url,{headers:{Cookie:staffCookie}})).status,200);
+  // The full application runs without an R2 binding. Upload requests cannot bypass the disabled UI.
+  for(const session of ['',cookie,staffCookie]){
+   const blockedUpload=await request('receipts',{dataUrl:'data:application/pdf;base64,'+Buffer.from('%PDF-1.4\nsynthetic test').toString('base64')},session);
+   assert.equal(blockedUpload.status,403);assert.match((await blockedUpload.json()).error,/uploads are disabled/);
+  }
+  const legacyProof=await mf.dispatchFetch(origin+'/api/receipts/'+randomUUID(),{headers:{Cookie:cookie}});assert.equal(legacyProof.status,410);
+  const configResponse=await mf.dispatchFetch(origin+'/api/bootstrap?records=false',{headers:{Cookie:cookie}});const configData=await configResponse.json();
+  const reopen=await mf.dispatchFetch(origin+'/api/settings',{method:'PATCH',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({revision:configData.revision,updates:{onlinePaymentEnabled:true}})});assert.equal(reopen.status,400);assert.match((await reopen.json()).error,/uploads are disabled/);
+  const forgedProof=await request('commands',{action:'createCustomerBooking',data:{...bookingInput,depositReceiptUrl:'/api/receipts/'+randomUUID()},requestId:randomUUID()});assert.equal(forgedProof.status,400);
+  const deposit=await request('commands',{action:'verifyDeposit',id:bookingData.result.id,approved:true,amount:10,requestId:randomUUID()},staffCookie);const depositData=await deposit.json();assert.equal(deposit.status,200,JSON.stringify(depositData));assert.equal(depositData.result.depositPaid,10);assert.equal(depositData.result.finalPaid,25);assert.equal(depositData.result.balanceDue,depositData.result.totalAmount-35);assert.ok(depositData.result.depositReceiptNo);
   google.offline=true;const outage=await mf.dispatchFetch(origin+'/api/bootstrap',{headers:{Cookie:cookie}});assert.equal(outage.status,503);const configOnly=await mf.dispatchFetch(origin+'/api/bootstrap?records=false',{headers:{Cookie:cookie}});assert.equal(configOnly.status,200);google.offline=false;
   const moved=await request('connection',{url:'https://docs.google.com/spreadsheets/d/second-sheet/edit',revision:2,prepare:true},cookie);const movedData=await moved.json();assert.equal(moved.status,200,JSON.stringify(movedData));assert.equal(movedData.bookings.length,0);assert.equal(google.sheets.get('test-sheet').rows['Master Booking'].length,2);
   const sqlTables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all()).results.map(r=>r.name);assert.ok(!sqlTables.includes('bookings'));assert.ok(!sqlTables.includes('customers'));

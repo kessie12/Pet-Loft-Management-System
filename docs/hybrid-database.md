@@ -2,7 +2,7 @@
 
 ## Storage and editable settings
 
-The app reads/writes these existing Google Sheets tabs directly: **Master Booking**, **Customer & Pet Directory**, and **Store Credit**. Payments are fields on bookings. Unpaid balances are derived, not a second payment ledger. D1 holds configuration and account/security/coordination metadata; it does not hold copies of bookings, customers, pets or credit transactions. R2 stores private receipt files.
+The app reads/writes these existing Google Sheets tabs directly: **Master Booking**, **Customer & Pet Directory**, and **Store Credit**. Payments are fields on bookings. Unpaid balances are derived, not a second payment ledger. D1 holds configuration and account/security/coordination metadata; it does not hold copies of bookings, customers, pets or credit transactions. Payment-proof uploads are disabled; no R2 storage or subscription is required. Printable invoices and receipts remain available.
 
 Boss Settings provides service prices (including grooming tiers/add-ons), receipt titles/layout/footer/document prefixes, room types, physical kennels, assignment rules, individual logins and staff credit permissions. Other existing booking, deposit, opening-hours and shop/bank controls remain available. A new D1 database starts from the repository defaults. Previous browser-only settings and demo password hashes are not imported automatically; review the shop configuration in Boss Settings before live use. Changes to fields in the main settings view stay as a draft until Save is selected. Dedicated kennel/account/receipt/grooming price editors have their own Save actions.
 
@@ -13,10 +13,9 @@ Boarding Rooms supplies each room type's price, capacity and description. Physic
 1. Install dependencies using Node 24: `npm ci`.
 2. Create a D1 database named `mellow_pet_loft_db` in your Cloudflare account. Put its actual ID in `wrangler.toml` in place of `your-d1-database-id-here`.
 3. Apply the additive migration: `npm run db:migrate:remote`. For isolated local testing use `npm run db:migrate:local` instead. Do not run an old destructive schema/reset script. Existing legacy tables, if any, are left intact but are no longer the active business-record database.
-4. Create a private R2 bucket named `mellow-pet-loft-receipts`. Keep public access disabled. The Pages Functions binding must be named `RECEIPTS_BUCKET`.
-5. Bind D1 as `DB` and R2 as `RECEIPTS_BUCKET` in both environments you intend to test/use. Configure preview and production separately as needed.
+4. Bind D1 as `DB` in both environments you intend to test/use. Configure preview and production separately as needed. No R2 bucket is required. If an earlier Cloudflare deployment has an R2 binding, remove it from that project configuration when deploying this version.
 
-R2 is used only for files; no payment transfer runs through the application. Staff record payments already made to the shop. Customers contact the shop to use credit.
+No payment transfer runs through the application. Customers contact the shop via WhatsApp to arrange payment; boss and staff check the shop bank account and record verified deposits and balances. Customers contact the shop to use credit. Payment-proof uploads cannot be enabled in Boss Settings or through the API. Existing uploaded R2 proofs cannot be opened in this version; existing booking/payment data is preserved.
 
 ## 2. Google authentication
 
@@ -73,7 +72,7 @@ Google Sheets cannot participate in the app's D1 lock. The app detects a changed
 
 ## Verification completed and remaining live checks
 
-The local production build and Pages Functions bundle compile. Automated tests exercise the actual local Cloudflare runtime with synthetic Google responses, temporary D1/R2, hashed login, secure sessions, permission denial, CSRF checks, private 1 MB files, atomic credit updates, duplicate retries after an ambiguous Google response, link switching and a Google outage. Adapter tests also cover legacy credit reconciliation, preservation of formulas and safe string writes.
+The local production build and Pages Functions bundle compile. Automated tests exercise the actual local Cloudflare runtime with synthetic Google responses, temporary D1 without an R2 binding, hashed login, secure sessions, permission denial, CSRF checks, blocked proof uploads and attempts to reopen them, manual deposit confirmation, atomic credit updates, duplicate retries after an ambiguous Google response, link switching and a Google outage. Adapter tests also cover legacy credit reconciliation, preservation of formulas and safe string writes.
 
 A read-only sample from the existing tracker decoded 22 bookings, 16 customer records and two credit records; preparation calculations preserved the sampled balances and totals. This is not a complete workbook audit. No live Sheet preparation, formula evaluation, write, deployment or money transfer has been performed. Before production, test native Google formula recalculation and app create/edit/credit workflows against a copy of the tracker with real service-account credentials, then connect the chosen live Sheet.
 

@@ -275,7 +275,7 @@ export interface SystemConfig {
   directGoogleSheetUrl?: string;
 
   // Online Payment Gate (Open/Close toggle)
-  onlinePaymentEnabled: boolean; // default false (closed)
+  onlinePaymentEnabled: boolean; // Legacy field; payment-proof uploads remain disabled.
 
   // Permissions
   staffCanManageCredit: boolean; // default false (view-only for staff)

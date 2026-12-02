@@ -19,8 +19,3 @@ export const cloudCommand=async<T>(action:string,payload:Record<string,unknown>)
   const requestId=sessionStorage.getItem(key)||crypto.randomUUID();sessionStorage.setItem(key,requestId);
   const result=await cloudRequest<CloudSnapshot&{result:T}>('commands',{...body,requestId});sessionStorage.removeItem(key);return result;
 };
-
-export const uploadReceipt=async(dataUrl:string):Promise<string>=>{
-  const key='mpl_receipt_retry_'+await keyFor(dataUrl);const existing=sessionStorage.getItem(key);if(existing)return existing;
-  const result=await cloudRequest<{url:string}>('receipts',{dataUrl});sessionStorage.setItem(key,result.url);return result.url;
-};

@@ -21,16 +21,17 @@ export const initialize = async(env:Env) => {
 export const loadSettings=async(env:Env):Promise<Settings>=>{
   const row=await env.DB.prepare('SELECT * FROM app_settings WHERE id=1').first<SettingsRow>();
   if(!row)throw new HttpError(503,'Initialize the shop settings first.');
-  return {config:JSON.parse(row.config_json),rooms:JSON.parse(row.rooms_json),services:JSON.parse(row.services_json),revision:row.revision};
+  return {config:{...JSON.parse(row.config_json),onlinePaymentEnabled:false},rooms:JSON.parse(row.rooms_json),services:JSON.parse(row.services_json),revision:row.revision};
 };
 export const clientConfig=(settings:Settings,actor:Actor|null):SystemConfig=>{
-  const config=structuredClone(settings.config);config.staffCredentials={username:config.staffCredentials.username};config.bossCredentials={username:config.bossCredentials.username};
+  const config=structuredClone(settings.config);config.onlinePaymentEnabled=false;config.staffCredentials={username:config.staffCredentials.username};config.bossCredentials={username:config.bossCredentials.username};
   if(actor?.role==='Staff')config.staffCanManageCredit=actor.canManageCredit;
   if(!actor){config.directGoogleSheetUrl=undefined;config.roomAssignmentRules=[];config.staffCanManageCredit=false;config.staffCredentials={username:''};config.bossCredentials={username:''};}
   return config;
 };
 export const listAccounts=async(env:Env)=>(await env.DB.prepare('SELECT * FROM app_accounts ORDER BY name').all<AccountRow>()).results.map(publicAccount);
 export const validateSettings=(next:Settings)=>{
+  requireValue(next.config.onlinePaymentEnabled === false,'Payment-proof uploads are disabled. Payments must be confirmed by the shop.');
   const forbidden=['__proto__','prototype','constructor'];const check=(value:unknown,path:string)=>{
     if(typeof value==='number'&&(!Number.isFinite(value)||value<0))throw new HttpError(400,`${path} must be zero or greater.`);
     if(Array.isArray(value))value.forEach((v,i)=>check(v,`${path}[${i}]`));

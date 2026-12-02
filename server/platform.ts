@@ -6,13 +6,8 @@ export interface D1Statement {
   run(): Promise<D1Result>;
 }
 export interface Database { prepare(sql: string): D1Statement; batch(statements: D1Statement[]): Promise<D1Result[]> }
-export interface ReceiptBucket {
-  put(key: string, value: Uint8Array, options?: { httpMetadata?: { contentType: string } }): Promise<unknown>;
-  get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
-}
 export interface Env {
   DB: Database;
-  RECEIPTS_BUCKET?: ReceiptBucket;
   GOOGLE_SERVICE_ACCOUNT_EMAIL?: string;
   GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY?: string;
   INITIAL_BOSS_USERNAME?: string;

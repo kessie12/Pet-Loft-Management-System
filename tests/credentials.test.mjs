@@ -7,6 +7,7 @@ const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES20
 const {hashCredential,verifyCredential,migrateCredentials}=await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 test('salted hashes verify the correct secret and reject wrong or damaged hashes',async()=>{
  const hash=await hashCredential('example-secret');
+ assert.equal(hash.iterations, 100_000);
  assert.equal(await verifyCredential('example-secret',hash),true);
  assert.equal(await verifyCredential('wrong',hash),false);
  assert.equal(await verifyCredential('example-secret',{...hash,digest:'invalid'}),false);

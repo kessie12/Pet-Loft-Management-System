@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { defaultGroomingPricing, quoteGroomingPet, quoteDeposit } from '../lib/pricing';
-import { validateReceiptFile, validateReceiptDataUrl } from '../lib/systemRules';
 import { 
   BookingPet, 
   ServiceType, 
@@ -19,15 +18,12 @@ import {
 } from '../data/seedData';
 import { 
   PawPrint, 
-  Upload, 
   CheckCircle2, 
   AlertCircle, 
   Sparkles, 
   ExternalLink, 
   Phone, 
   DollarSign, 
-  Building2, 
-  QrCode,
   Clock,
   Home,
   MessageCircle,
@@ -200,10 +196,6 @@ export const CustomerBookingPortal: React.FC = () => {
   const [sittingCleanKitchen, setSittingCleanKitchen] = useState<boolean>(false);
   const [sittingCleanCarpark, setSittingCleanCarpark] = useState<boolean>(false);
   const [sittingPeakPeriod, setSittingPeakPeriod] = useState<boolean>(false);
-
-  // Payment Proof
-  const [receiptFile, setReceiptFile] = useState<string | null>(null);
-  const [receiptFileName, setReceiptFileName] = useState<string>('');
 
   // Submission result state
   const [submittedBooking, setSubmittedBooking] = useState<{
@@ -390,38 +382,6 @@ export const CustomerBookingPortal: React.FC = () => {
       updated[index] = { ...updated[index], [field]: value };
       return updated;
     });
-  };
-
-  const [receiptError, setReceiptError] = useState('');
-  const [receiptReading, setReceiptReading] = useState(false);
-  const receiptReadVersion = useRef(0);
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const version = ++receiptReadVersion.current;
-    const file = e.target.files?.[0];
-    setReceiptFile(''); setReceiptFileName(''); setReceiptError(''); setReceiptReading(false);
-    if (!file) return;
-    try { validateReceiptFile(file); }
-    catch (error) {
-      e.target.value = '';
-      setReceiptError(error instanceof Error ? error.message : 'Unable to attach receipt.');
-      return;
-    }
-    setReceiptReading(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (version !== receiptReadVersion.current) return;
-      try {
-        const value = String(reader.result || '');
-        validateReceiptDataUrl(value);
-        setReceiptFile(value); setReceiptFileName(file.name);
-      } catch (error) { setReceiptError(error instanceof Error ? error.message : 'Unable to attach receipt.'); }
-      setReceiptReading(false);
-    };
-    reader.onerror = () => {
-      if (version !== receiptReadVersion.current) return;
-      setReceiptReading(false); setReceiptError('The receipt could not be read. Choose it again.');
-    };
-    reader.readAsDataURL(file);
   };
 
   // Available time slots based on service
@@ -891,8 +851,6 @@ export const CustomerBookingPortal: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    if (receiptReading) { setFormError('Wait for the receipt to finish loading.'); return; }
-    if (receiptError) { setFormError('Choose a valid receipt or clear the receipt selection before booking.'); return; }
 
     if (!ownerName.trim()) {
       setFormError('Please enter your full name.');
@@ -1018,7 +976,6 @@ export const CustomerBookingPortal: React.FC = () => {
         dayCareFrequency: primaryService === 'Day Care' ? dayCarePlan : undefined,
         petTaxiKm: primaryService === 'Pet Taxi' ? taxiKm : undefined,
         petSittingBreakdown: primaryService === 'Pet Sitting' && (calculatedService.details as any).petSittingBreakdown ? (calculatedService.details as any).petSittingBreakdown : undefined,
-        depositReceiptUrl: receiptFile || undefined,
         notes: pets.map((p, idx) => `Pet #${idx+1} (${p.petName || 'Pet'}, ${p.species}): ${p.characteristics || ''} ${p.allergiesNotes || ''}`).join('; '),
       });
 
@@ -1128,8 +1085,6 @@ export const CustomerBookingPortal: React.FC = () => {
           <button
             onClick={() => {
               setSubmittedBooking(null);
-              setReceiptFile(null);
-              setReceiptFileName('');
               setCheckInDate('');
               setCheckInTime('');
               setCheckOutDate('');
@@ -2748,88 +2703,16 @@ export const CustomerBookingPortal: React.FC = () => {
             </div>
           </div>
 
-          {/* Online Payment Gate Logic */}
-          {systemConfig.onlinePaymentEnabled ? (
-            <div className="space-y-4">
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5">
-                <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2 mb-3">
-                  <Building2 className="w-4 h-4 text-amber-700" />
-                  Transfer Online Deposit to Store Account
-                </h4>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div className="space-y-1.5 bg-white p-3.5 rounded-lg border border-slate-200">
-                    <div className="text-slate-500">Bank Name:</div>
-                    <div className="font-bold text-slate-900 text-sm">{systemConfig.bankName}</div>
-                    <div className="text-slate-500 pt-1">Account Name:</div>
-                    <div className="font-bold text-slate-900">{systemConfig.accountName}</div>
-                    <div className="text-slate-500 pt-1">Account Number:</div>
-                    <div className="font-mono font-bold text-amber-800 text-base">{systemConfig.accountNumber}</div>
-                  </div>
-
-                  <div className="bg-white p-3.5 rounded-lg border border-slate-200 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-1.5 font-bold text-slate-900 mb-1">
-                        <QrCode className="w-4 h-4 text-amber-700" />
-                        DuitNow QR
-                      </div>
-                      <p className="text-slate-600 leading-relaxed text-[11px]">
-                        Scan our DuitNow QR or perform an instant bank transfer. Remaining balance is settled in-store!
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                  Upload Bank Transfer Proof / Screenshot:
-                </label>
-                <div className="border-2 border-dashed border-slate-300 hover:border-amber-500 rounded-xl p-6 text-center transition-colors bg-white">
-                  <input
-                    type="file"
-                    id="receipt-upload"
-                    accept="image/png,image/jpeg,application/pdf"
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
-                  <label htmlFor="receipt-upload" className="cursor-pointer flex flex-col items-center">
-                    <Upload className="w-8 h-8 text-amber-600 mb-2" />
-                    <span className="text-sm font-semibold text-slate-800">
-                      {receiptFileName ? receiptFileName : 'Click to select transfer slip / screenshot'}
-                    </span>
-                    <span className="text-xs text-slate-400 mt-1">PNG, JPG or PDF • Maximum 1 MB</span>
-                  </label>
-
-                  {receiptError && <p role="alert" className="mt-3 text-sm font-semibold text-rose-700">{receiptError}</p>}
-                  {receiptReading && <p className="mt-3 text-xs text-slate-500">Reading receipt…</p>}
-                  {(receiptFile || receiptError) && <button type="button" onClick={() => { receiptReadVersion.current++; setReceiptFile(''); setReceiptFileName(''); setReceiptError(''); setReceiptReading(false); }} className="mt-3 text-xs underline">Clear receipt</button>}
-                  {receiptFile && (
-                    <div className="mt-4 inline-block">
-                      <div className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 inline-flex items-center gap-1.5 mb-2">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Receipt Attached!
-                      </div>
-                      {receiptFile.startsWith('data:application/pdf') ? (
-                        <a href={receiptFile} target="_blank" rel="noopener noreferrer" className="block text-xs font-bold text-amber-800 underline">Open PDF proof</a>
-                      ) : (
-                        <img src={receiptFile} alt="Receipt Preview" className="max-h-40 mx-auto rounded-lg border border-slate-200 shadow-xs" />
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 text-xs text-slate-700 space-y-2">
+            <div className="font-bold text-slate-900 flex items-center gap-1.5 text-sm">
+              <MessageCircle className="w-4 h-4 text-emerald-600" />
+              Arrange Payment with the Shop
             </div>
-          ) : (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 text-xs text-slate-700 space-y-2">
-              <div className="font-bold text-slate-900 flex items-center gap-1.5 text-sm">
-                <MessageCircle className="w-4 h-4 text-emerald-600" />
-                No Upfront Online Payment Required
-              </div>
-              <p>
-                You do not need to make any payment right now. After clicking submit, you will receive your booking reference code, and you can contact our shop via WhatsApp to confirm the deposit and lock in your slot.
-              </p>
-            </div>
-          )}
+            <p>
+              Submit your booking to receive a booking reference, then contact our shop via WhatsApp to arrange your deposit.
+              The shop will confirm receipt of payment and record it against your booking.
+            </p>
+          </div>
         </div>
 
         {/* Submit Button */}

@@ -1,6 +1,6 @@
 import type { Env } from './platform';
 import { digest, HttpError, requireValue } from './platform';
-import { hashCredential, verifyCredential } from '../src/lib/credentials';
+import { hashCredential, PBKDF2_ITERATIONS, verifyCredential } from '../src/lib/credentials';
 import type { StaffAccount, CredentialHash } from '../src/types';
 export interface AccountRow { id:string; username:string; name:string; role:'Boss'|'Staff'; phone:string; active:number; credit_access:number|null; password_hash:string; auth_version:number }
 export interface Actor { id:string; name:string; role:'Boss'|'Staff'; canManageCredit:boolean; username:string }
@@ -30,7 +30,7 @@ export const login = async (request:Request,env:Env,input:{username:string;passw
   await rateLimit(env,'login:'+await digest(request.headers.get('CF-Connecting-IP')||'local'),8,900);
   requireValue(typeof input.username==='string' && typeof input.password==='string' && input.username.length<=80 && input.password.length<=256,'Invalid login.');
   const row=await env.DB.prepare('SELECT * FROM app_accounts WHERE username=? COLLATE NOCASE AND active=1').bind(input.username.trim()).first<AccountRow>();
-  const dummy:CredentialHash={algorithm:'PBKDF2-SHA256',iterations:600000,salt:'00000000000000000000000000000000',digest:'0000000000000000000000000000000000000000000000000000000000000000'};
+  const dummy:CredentialHash={algorithm:'PBKDF2-SHA256',iterations:PBKDF2_ITERATIONS,salt:'00000000000000000000000000000000',digest:'0000000000000000000000000000000000000000000000000000000000000000'};
   const valid=await verifyCredential(await pepperPassword(input.password,env),row?JSON.parse(row.password_hash):dummy);
   if(!row || !valid || (input.portal==='boss'&&row.role!=='Boss'))throw new HttpError(401,'Invalid username or password.');
   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');

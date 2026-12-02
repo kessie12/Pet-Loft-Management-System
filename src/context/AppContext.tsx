@@ -36,7 +36,7 @@ import { buildCustomerRecord, normalizeCustomerContact, validateManualBooking } 
 import type { NewCustomerInput } from '../lib/manualEntry';
 import { canManageCredit, resolveRoomInventory, validateGroomingCapacity, validateReceiptDataUrl } from '../lib/systemRules';
 import { hashCredential, migrateCredentials, verifyCredential } from '../lib/credentials';
-import { cloudMode, cloudRequest, cloudCommand, uploadReceipt, type CloudSnapshot } from '../lib/cloudApi';
+import { cloudMode, cloudRequest, cloudCommand, type CloudSnapshot } from '../lib/cloudApi';
 import { defaultGroomingPricing, defaultReceiptConfig, quoteBooking, quoteDeposit } from '../lib/pricing';
 
 interface AppContextType {
@@ -124,11 +124,11 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
-  BOOKINGS: 'pl_bookings_v8',
-  CUSTOMERS: 'pl_customers_v8',
+  BOOKINGS: 'pl_bookings_v9',
+  CUSTOMERS: 'pl_customers_v9',
   ROOMS: 'pl_rooms_v7',
   SERVICES: 'pl_services_v7',
-  CREDITS: 'pl_credits_v8',
+  CREDITS: 'pl_credits_v9',
   STAFF: 'pl_staff_v7',
   CONFIG: 'pl_config_v7',
   ROLE: 'pl_current_role_v7',
@@ -151,8 +151,8 @@ const useActionState = <T,>(initial: () => T) => {
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [role, setRoleState] = useState<UserRole>(() => {
     // Retire the previous customer dataset without clearing shop configuration.
-    // New v8 customer records survive future reloads and imports.
-    for (const key of ['pl_customers_v7', 'pl_bookings_v7', 'pl_credits_v7']) {
+    // New v9 customer records survive future reloads and imports.
+    for (const key of ['pl_customers_v7', 'pl_bookings_v7', 'pl_credits_v7', 'pl_customers_v8', 'pl_bookings_v8', 'pl_credits_v8']) {
       localStorage.removeItem(key);
     }
     return 'customer';
@@ -472,6 +472,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Public Booking Creation
   const createBooking = (data: CustomerBookingInput, manual?: ManualBookingInput): Booking => {
+    if (data.depositReceiptUrl) throw new Error('Payment-proof uploads are disabled. Contact the shop to confirm payment.');
     const contact = normalizeCustomerContact(data.customerContact, data.countryCode);
     const totalAmount = data.totalAmountOverride !== undefined
       ? data.totalAmountOverride
@@ -611,7 +612,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (updates.primaryService || updates.checkInDate || updates.pets || updates.status) {
       validateGroomingCapacity(candidate, bookingsRef.current, systemConfig.groomingCapacity);
     }
-    if (updates.depositReceiptUrl) validateReceiptDataUrl(updates.depositReceiptUrl);
+    if (updates.depositReceiptUrl) throw new Error('Payment-proof uploads are disabled. Contact the shop to confirm payment.');
     setBookings(prev => prev.map(b => b.id === id ? candidate : b));
   };
 
@@ -718,6 +719,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateSystemConfig = (updates: Partial<SystemConfig>) => {
     if (role !== 'boss' || !isBossLoggedIn) throw new Error('Only the boss can change system settings.');
+    if (updates.onlinePaymentEnabled) throw new Error('Payment-proof uploads are disabled. Payments must be confirmed by the shop.');
     if (updates.staffCredentials || updates.bossCredentials) throw new Error('Use the credential settings action.');
     setSystemConfig((prev) => ({ ...prev, ...updates }));
   };
@@ -1168,7 +1170,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         storeCredits,
         staffMembers,
         systemConfig,
-        createCustomerBooking: async data=>{if(!cloudMode)return createCustomerBooking(data);return remote(async()=>{let receipt=data.depositReceiptUrl;if(receipt?.startsWith('data:'))receipt=await uploadReceipt(receipt);const result=await cloudCommand<Booking>('createCustomerBooking',{data:{...data,depositReceiptUrl:receipt}});applySnapshot(result);return result.result;});},
+        createCustomerBooking: async data=>{if(!cloudMode)return createCustomerBooking(data);return remote(async()=>{const result=await cloudCommand<Booking>('createCustomerBooking',{data});applySnapshot(result);return result.result;});},
         createManualBooking: async data=>cloudMode?runCommand<Booking>('createManualBooking',{data}):createManualBooking(data),
         createCustomer: async data=>cloudMode?runCommand<Customer>('createCustomer',{data}):createCustomer(data),
         updateBooking: async(id,updates)=>{if(cloudMode)await runCommand('updateBooking',{id,updates});else updateBooking(id,updates);},

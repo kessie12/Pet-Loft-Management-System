@@ -17,6 +17,14 @@ test('public booking ignores a forged total and uses current SQL room prices',()
  assert.equal(result.result.totalAmount,100);assert.equal(result.result.pets[0].assignedRoom,'D-01');assert.equal(result.data.customers.length,1);assert.equal(result.data.customers[0].pets.length,1);
  assert.equal(seed().bookings.length,0);
 });
+test('proof uploads stay disabled with legacy settings and forged customer or shop requests',()=>{
+ const config=settings();config.config.onlinePaymentEnabled=true;
+ assert.equal(clientConfig(config,null).onlinePaymentEnabled,false);
+ assert.throws(()=>validateSettings(config),/uploads are disabled/);
+ for(const [action,actor] of [['createCustomerBooking',null],['createManualBooking',boss]]){
+  assert.throws(()=>applyBusinessCommand(seed(),config,actor,{action,data:{...input,totalAmountOverride:100,depositReceiptUrl:'/api/receipts/forged'}}),/uploads are disabled/);
+ }
+});
 test('booking creation enforces shared capacity using fresh spreadsheet records',()=>{
  const config=settings();config.rooms.push({...config.rooms.find(r=>r.species==='Dog'&&r.category==='Studio'),id:'extra-studio',roomNumber:'D-TEST'});const first=applyBusinessCommand(seed(),config,null,{action:'createCustomerBooking',data:input});
  const second=applyBusinessCommand(first.data,config,null,{action:'createCustomerBooking',data:input});

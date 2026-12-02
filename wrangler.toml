@@ -6,10 +6,5 @@ compatibility_date = "2026-10-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "mellow_pet_loft_db"
-database_id = "your-d1-database-id-here"
+database_id = "bf763b54-a013-4640-8063-f9f51d58ecdf"
 migrations_dir = "migrations"
-
-# Private R2 bucket for receipt attachments (maximum 1 MB each).
-[[r2_buckets]]
-binding = "RECEIPTS_BUCKET"
-bucket_name = "mellow-pet-loft-receipts"

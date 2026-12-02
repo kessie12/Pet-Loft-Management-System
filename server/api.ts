@@ -3,7 +3,7 @@ import { initialize, loadSettings, clientConfig, listAccounts, saveSettings, sav
 import { login, logout, requestActor, requireBoss, requireShop, rateLimit, AccountRow, Actor } from './auth';
 import { SheetsRepository, sheetIdFromUrl } from './sheets';
 import { applyBusinessCommand, BusinessCommand } from './business';
-import { resolveRoomInventory, validateReceiptDataUrl, validateGroomingCapacity } from '../src/lib/systemRules';
+import { resolveRoomInventory, validateGroomingCapacity } from '../src/lib/systemRules';
 import { validateRoomAssignments } from '../src/lib/bookingLogic';
 import type { Room, SystemConfig } from '../src/types';
 interface RequestRecord { id:string;digest:string;state:'pending'|'done'|'uncertain';record_id:string|null;created_at:number }
@@ -15,7 +15,7 @@ const originCheck=(request:Request)=>{
 const readBody=async(request:Request,max=1500000)=>{
   requireValue(request.headers.get('Content-Type')?.includes('application/json'),'Send JSON data.',415);
   const reader=request.body?.getReader();requireValue(reader,'Request body missing.');let total=0;const parts:Uint8Array[]=[];
-  while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>max){await reader.cancel();throw new HttpError(413,'The request is too large. Receipts must be at most 1 MB.');}parts.push(value);}
+  while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>max){await reader.cancel();throw new HttpError(413,'The request is too large.');}parts.push(value);}
   const bytes=new Uint8Array(total);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}
   try{return JSON.parse(new TextDecoder().decode(bytes));}catch{throw new HttpError(400,'Invalid JSON request.');}
 };
@@ -108,10 +108,11 @@ export const handleApi=async(context:FunctionContext):Promise<Response>=>{
       await rateLimit(env,'lookup:'+await digest(request.headers.get('CF-Connecting-IP')||'local'),10);const input=await readBody(request,2000);requireValue(typeof input.reference==='string'&&typeof input.contact==='string','Enter your full booking reference and phone number.');const phone=input.contact.replace(/\D/g,'');requireValue(phone.length>=8,'Enter your full phone number including country code.');const document=await repository(env,settings).read();const match=document.data.bookings.find(b=>b.bookingReference.toLowerCase()===input.reference.trim().toLowerCase()&&b.customerContact.replace(/\D/g,'')===phone);return json({bookings:match?[{...match,depositReceiptUrl:undefined,notes:undefined,lastModifiedBy:undefined}]:[]});
     }
     if(route==='receipts'&&request.method==='POST'){
-      await rateLimit(env,'receipt:'+await digest(actor?.id||request.headers.get('CF-Connecting-IP')||'local'),actor?30:5);requireValue(actor||settings.config.onlinePaymentEnabled,'Payment-proof uploads are currently closed.',403);requireValue(env.RECEIPTS_BUCKET,'Bind the private receipt bucket in Cloudflare.',503);const input=await readBody(request);validateReceiptDataUrl(input.dataUrl);requireValue(typeof input.dataUrl==='string','Select a receipt.');const match=input.dataUrl.match(/^data:(image\/(?:png|jpeg)|application\/pdf);base64,(.+)$/)!;const bytes=Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0));const signature=match[1]==='image/png'?[137,80,78,71,13,10,26,10]:match[1]==='image/jpeg'?[255,216,255]:[37,80,68,70,45];requireValue(signature.every((byte,index)=>bytes[index]===byte),'The file contents do not match its PNG, JPG or PDF type.');const id=crypto.randomUUID();await env.RECEIPTS_BUCKET.put('receipts/'+id,bytes,{httpMetadata:{contentType:match[1]}});return json({url:'/api/receipts/'+id});
+      throw new HttpError(403,'Payment-proof uploads are disabled. Contact the shop to confirm payment.');
     }
     if(route.startsWith('receipts/')&&request.method==='GET'){
-      requireShop(actor);requireValue(env.RECEIPTS_BUCKET,'Receipt storage unavailable.',503);const id=route.split('/')[1];requireValue(/^[a-f0-9-]{36}$/.test(id),'Invalid receipt ID.');const item=await env.RECEIPTS_BUCKET.get('receipts/'+id);requireValue(item,'Receipt not found.',404);return new Response(item.body,{headers:{'Content-Type':item.httpMetadata?.contentType||'application/octet-stream','Content-Disposition':'inline','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+      requireShop(actor);
+      throw new HttpError(410,'Uploaded payment-proof storage is no longer available. Confirm payment with the shop.');
     }
     throw new HttpError(404,'API route not found.');
   }catch(error){const known=error instanceof HttpError;return json({error:known?error.message:error instanceof Error&&!/D1|SQLITE|secret|PRIVATE KEY|fetch|token|crypto/i.test(error.message)?error.message:'The server connection needs attention. Check Cloudflare bindings and secrets.'},known?error.status:400);}
